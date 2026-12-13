@@ -1665,6 +1665,22 @@ fn statement_account(text: &str) -> Option<(String, String)> {
             .unwrap_or_default();
         return validate_iban(&i).then_some((i, c));
     }
+    // CSV mit Kopfblock (z. B. ING): Zeile `IBAN;DE89 …` vor der Kopfzeile.
+    let csv: Vec<String> = text
+        .lines()
+        .filter_map(|l| {
+            let mut cells = l
+                .split([';', ',', '\t'])
+                .map(|c| c.trim().trim_matches('"').trim());
+            (cells.next()? == "IBAN").then(|| normalize_iban(cells.next().unwrap_or("")))
+        })
+        .collect();
+    if let Some(first) = csv.first() {
+        if csv.iter().any(|i| i != first) {
+            return None;
+        }
+        return validate_iban(first).then(|| (first.clone(), String::new()));
+    }
     let mut it = FIELD_25.captures_iter(text);
     let first = normalize_iban(it.next()?.get(1)?.as_str().trim());
     if it.any(|c| normalize_iban(c[1].trim()) != first) {
@@ -3291,6 +3307,32 @@ Kartenzahlung;01.01.2030;;-5,00;Bäcker;;;Brötchen;Kartenzahlung;123456;Pocket;
         assert_eq!((r[0].amount_cents, r[0].note.as_str()), (-123_456, "hi"));
         let tab = "Buchungstag\tBetrag\tName\n03.02.2023\t-5,00\tX\n";
         assert_eq!(parse_export(tab.as_bytes()).unwrap()[0].amount_cents, -500);
+    }
+
+    #[test]
+    fn statement_account_from_csv_preamble() {
+        let one = "Umsatzanzeige;Datei erstellt am: 11.12.2026\n\
+            IBAN;DE89 3704 0044 0532 0130 00\n\
+            Kontoname;Girokonto\n\
+            \n\
+            Buchung;Betrag\n\
+            10.12.2026;-1,00\n";
+        assert_eq!(
+            statement_account(one),
+            Some(("DE89370400440532013000".to_string(), String::new()))
+        );
+        // zwei verschiedene IBANs im Kopf: keine Vorauswahl
+        let two =
+            "IBAN;DE89 3704 0044 0532 0130 00\nIBAN;GB82 WEST 1234 5698 7654 32\nBuchung;Betrag\n";
+        assert_eq!(statement_account(two), None);
+        // falsche Prüfziffer: keine Vorauswahl
+        let bad = "IBAN;DE89 3704 0044 0532 0130 01\nBuchung;Betrag\n";
+        assert_eq!(statement_account(bad), None);
+        // CSV ohne IBAN im Kopf
+        assert_eq!(
+            statement_account("Buchung;Betrag\n10.12.2026;-1,00\n"),
+            None
+        );
     }
 
     #[test]
