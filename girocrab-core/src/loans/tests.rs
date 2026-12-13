@@ -795,3 +795,63 @@ fn merge_takes_over_split_part_loan_links_and_exclusions() {
         950_00
     );
 }
+
+/// The balance history of a manual loan follows its linked rates from the anchor day on
+/// instead of repeating today's balance (#3016), in the detail chart and in aggregates.
+#[test]
+fn balance_history_of_a_manual_loan_follows_its_linked_rates() {
+    let (v, _dir) = temp_vault();
+    let today = crate::dates::today();
+    let ago = |n: i64| crate::dates::iso(today - crate::dates::days(n));
+    let rates: Vec<i64> = {
+        let db = v.db().unwrap();
+        db.execute("INSERT INTO account_groups(name) VALUES ('G')", [])
+            .unwrap();
+        let g = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO accounts(group_id, external_ref, name, kind) VALUES (?1, 'giro', 'Giro', 'checking')",
+            [g],
+        )
+        .unwrap();
+        let giro = db.last_insert_rowid();
+        [20, 10]
+            .into_iter()
+            .enumerate()
+            .map(|(i, n)| {
+                db.execute(
+                    "INSERT INTO transactions(account_id, external_id, booking_date, amount_cents, counterparty, purpose)
+                     VALUES (?1, ?2, ?3, -30000, 'Autobank AG', 'Rate Kreditvertrag 4711')",
+                    params![giro, format!("r{i}"), ago(n)],
+                )
+                .unwrap();
+                db.last_insert_rowid()
+            })
+            .collect()
+    };
+    let loan = v
+        .create_manual_loan(setup(&ago(30), 8_400_00, None, "Autobank"))
+        .unwrap();
+    let on =
+        |h: &[DailyBalance], n: i64| h.iter().find(|p| p.date == ago(n)).map(|p| p.balance_cents);
+
+    for hist in [
+        v.balance_history(vec![loan], 40).unwrap(),
+        v.balance_history_aggregate(vec![loan], 40).unwrap(),
+    ] {
+        // no value before the anchor day: the course starts there
+        assert_eq!(hist.first().map(|p| p.date.clone()), Some(ago(30)));
+        assert_eq!(hist.len(), 31);
+        assert_eq!(on(&hist, 30), Some(-8_400_00));
+        assert_eq!(on(&hist, 21), Some(-8_400_00));
+        assert_eq!(on(&hist, 20), Some(-8_100_00));
+        assert_eq!(on(&hist, 11), Some(-8_100_00));
+        assert_eq!(on(&hist, 10), Some(-7_800_00));
+        assert_eq!(on(&hist, 0), Some(-7_800_00));
+    }
+
+    // the course is computed, never stored: unlinking a rate changes it at once
+    v.set_booking_loan(rates[1], None).unwrap();
+    let hist = v.balance_history(vec![loan], 40).unwrap();
+    assert_eq!(on(&hist, 20), Some(-8_100_00));
+    assert_eq!(on(&hist, 0), Some(-8_100_00));
+}

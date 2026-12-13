@@ -910,6 +910,19 @@ impl Vault {
             })
             .collect();
         let ids: Vec<i64> = chosen.iter().map(|a| a.id).collect();
+        // Manual loans (#3016) have no bookings of their own (their rates stay bookings of the
+        // paying account): their course comes from the anchor and the linked rates, not from a
+        // walk back from today's balance.
+        let manual_loans: Vec<(i64, String)> = {
+            let db = self.db()?;
+            let mut loans = Vec::new();
+            for a in chosen.iter().filter(|a| a.kind == AccountKind::Loan) {
+                if let Some(anchor) = crate::loans::manual_loan_anchor(&db, a.id)? {
+                    loans.push((a.id, anchor));
+                }
+            }
+            loans
+        };
         let today = crate::dates::today();
         let days = if days == 0 {
             let db = self.db()?;
@@ -921,6 +934,12 @@ impl Vault {
                     params![id],
                     |r| r.get(0),
                 )?;
+                let first = first.or_else(|| {
+                    manual_loans
+                        .iter()
+                        .find(|l| l.0 == *id)
+                        .map(|l| l.1.clone())
+                });
                 oldest = match (oldest, first) {
                     (Some(a), Some(b)) => Some(a.min(b)),
                     (a, b) => a.or(b),
@@ -975,6 +994,7 @@ impl Vault {
                 !crypto.contains(id)
                     && !tangible.contains(id)
                     && !bookless.contains(id)
+                    && manual_loans.iter().all(|l| l.0 != *id)
                     && depot_series
                         .as_ref()
                         .is_none_or(|s| s.firsts.iter().all(|f| f.0 != *id))
@@ -1046,6 +1066,38 @@ impl Vault {
             day = prev;
         }
         out.reverse();
+        // Manual loans (#3016): each day's remaining debt from the anchor and the rates linked
+        // up to that day; in aggregates only up to the day before their archive day. A chart of
+        // manual loans alone starts on the first anchor day (no value is known before it).
+        if !manual_loans.is_empty() {
+            let db = self.db()?;
+            let dates: Vec<String> = out.iter().map(|p| p.date.clone()).collect();
+            for a in chosen
+                .iter()
+                .filter(|a| manual_loans.iter().any(|l| l.0 == a.id))
+            {
+                let last = if apply_archive_cutoff {
+                    crate::dates::archive_last_day(a.archived_unix, today).map(crate::dates::iso)
+                } else {
+                    None
+                };
+                let values = crate::loans::manual_loan_balances(&db, a.id, &dates)?;
+                for (p, v) in out.iter_mut().zip(values) {
+                    if last.as_deref().is_none_or(|l| p.date.as_str() <= l) {
+                        p.balance_cents += v;
+                    }
+                }
+            }
+            if let Some(first) = manual_loans.iter().map(|l| l.1.as_str()).min()
+                && active_book.is_empty()
+                && cutoff_book.is_empty()
+                && depot_series.is_none()
+                && crypto.is_empty()
+                && valuation.is_none()
+            {
+                out.retain(|p| p.date.as_str() >= first);
+            }
+        }
         // Archived accounts (#2781) run from the day before their archive day back: their balance
         // today is worked out as for the others, only the bookings up to today after their last
         // day are taken off to get the balance on that day.
