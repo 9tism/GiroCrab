@@ -855,3 +855,73 @@ fn balance_history_of_a_manual_loan_follows_its_linked_rates() {
     assert_eq!(on(&hist, 20), Some(-8_100_00));
     assert_eq!(on(&hist, 0), Some(-8_100_00));
 }
+
+/// A manual loan that kept an own booking (kind change round trip) still starts its full
+/// history at the anchor when that booking is later (#3016).
+#[test]
+fn full_history_of_a_manual_loan_starts_at_the_anchor_before_an_own_booking() {
+    let (v, _dir) = temp_vault();
+    let today = crate::dates::today();
+    let ago = |n: i64| crate::dates::iso(today - crate::dates::days(n));
+    let loan = v
+        .create_manual_loan(setup(&ago(30), 8_400_00, None, "Autobank"))
+        .unwrap();
+    v.db()
+        .unwrap()
+        .execute(
+            "INSERT INTO transactions(account_id, external_id, booking_date, amount_cents, counterparty, purpose)
+             VALUES (?1, 'own', ?2, -1000, 'Bar', 'Eigene Buchung')",
+            params![loan, ago(10)],
+        )
+        .unwrap();
+
+    for hist in [
+        v.balance_history(vec![loan], 0).unwrap(),
+        v.balance_history_aggregate(vec![loan], 0).unwrap(),
+    ] {
+        assert_eq!(hist.first().map(|p| p.date.clone()), Some(ago(30)));
+    }
+}
+
+/// Another account whose balance is only known from a later opening date does not cut off
+/// the course of a manual loan (#3016).
+#[test]
+fn a_later_opening_of_another_account_keeps_the_history_of_a_manual_loan() {
+    let (v, _dir) = temp_vault();
+    let today = crate::dates::today();
+    let ago = |n: i64| crate::dates::iso(today - crate::dates::days(n));
+    let loan = v
+        .create_manual_loan(setup(&ago(30), 8_400_00, None, "Autobank"))
+        .unwrap();
+    let cash = {
+        let db = v.db().unwrap();
+        db.execute("INSERT INTO account_groups(name) VALUES ('Bar')", [])
+            .unwrap();
+        let g = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO accounts(group_id, external_ref, name, kind, balance_derived)
+             VALUES (?1, 'cash', 'Bargeld', 'cash', 1)",
+            params![g],
+        )
+        .unwrap();
+        let id = db.last_insert_rowid();
+        db.execute(
+            "INSERT INTO opening_balances(account_id, opening_date, opening_cents) VALUES (?1, ?2, 0)",
+            params![id, ago(5)],
+        )
+        .unwrap();
+        id
+    };
+    let on =
+        |h: &[DailyBalance], n: i64| h.iter().find(|p| p.date == ago(n)).map(|p| p.balance_cents);
+
+    for hist in [
+        v.balance_history(vec![loan, cash], 40).unwrap(),
+        v.balance_history_aggregate(vec![loan, cash], 40).unwrap(),
+    ] {
+        assert_eq!(hist.first().map(|p| p.date.clone()), Some(ago(30)));
+        assert_eq!(on(&hist, 30), Some(-8_400_00));
+        assert_eq!(on(&hist, 10), Some(-8_400_00));
+        assert_eq!(on(&hist, 0), Some(-8_400_00));
+    }
+}

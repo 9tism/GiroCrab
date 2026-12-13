@@ -923,23 +923,30 @@ impl Vault {
             }
             loans
         };
+        // The first day a manual loan is known (its anchor): the coverage of other accounts must
+        // not cut its course off.
+        let loan_known_from: Option<String> = manual_loans.iter().map(|l| l.1.clone()).min();
         let today = crate::dates::today();
         let days = if days == 0 {
             let db = self.db()?;
             let mut oldest: Option<String> = None;
             for id in &ids {
-                let first: Option<String> = db.query_row(
+                let booked: Option<String> = db.query_row(
                     "SELECT MIN(booking_date) FROM transactions
                       WHERE account_id = ?1 AND deleted_ms IS NULL",
                     params![id],
                     |r| r.get(0),
                 )?;
-                let first = first.or_else(|| {
-                    manual_loans
-                        .iter()
-                        .find(|l| l.0 == *id)
-                        .map(|l| l.1.clone())
-                });
+                // A manual loan may keep own bookings after a kind change round trip: its course
+                // still starts at the anchor when that is earlier.
+                let anchor = manual_loans
+                    .iter()
+                    .find(|l| l.0 == *id)
+                    .map(|l| l.1.clone());
+                let first = match (booked, anchor) {
+                    (Some(b), Some(a)) => Some(b.min(a)),
+                    (b, a) => b.or(a),
+                };
                 oldest = match (oldest, first) {
                     (Some(a), Some(b)) => Some(a.min(b)),
                     (a, b) => a.or(b),
@@ -1163,6 +1170,11 @@ impl Vault {
             };
             known_from = Some(known_from.map_or(opening, |k| k.min(opening)));
         }
+        // A manual loan is known from its anchor on (#3016): a later opening date of another
+        // account must not cut its course off.
+        if let Some(anchor) = loan_known_from.as_deref() {
+            known_from = known_from.map(|k| k.min(anchor));
+        }
         if let Some(first) = known_from
             && depot_series.is_none()
             && crypto.is_empty()
@@ -1199,6 +1211,14 @@ impl Vault {
                 }
             }
             if active_book.is_empty() && cutoff_book.is_empty() && valuation.is_none() {
+                // a manual loan's course from its anchor on is real history too (#3016)
+                if let Some(anchor) = loan_known_from.as_deref() {
+                    let loan_first = out
+                        .iter()
+                        .position(|p| p.date.as_str() >= anchor)
+                        .unwrap_or(out.len());
+                    first_known = first_known.min(loan_first);
+                }
                 out.drain(..first_known);
             }
         }
