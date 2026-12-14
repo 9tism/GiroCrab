@@ -3,7 +3,7 @@
 # and optionally archive & upload the iOS build to TestFlight / App Store Connect.
 #
 # Usage: scripts/notarize.sh [--upload <TAG> [--critical | --critical-below X.Y.Z]
-#                             [--rotate-key <account> | --lost-key <account>] | --nightly] [--ios] [--no-sync] [--no-shots]
+#                             [--rotate-key <account> | --lost-key <account>] | --nightly] [--ios] [--android] [--no-sync] [--no-shots]
 #   --upload <TAG>  create/update GitHub release <TAG> with structured changelog and upload the
 #                   signed + notarized macOS disk image (GiroCrab-macOS-arm64.dmg)
 #                   vX.Y.Z          stable release
@@ -35,6 +35,9 @@
 # reach GitHub trust it for 90 days from GiroCrabBuildDate); an invalid
 # signature or nothing published aborts the release. Skipped while the policy
 # key is a placeholder.
+#   --android       build the Android alpha APK signed with the stable local key
+#                   (GiroCrabAndroid/scripts/signing.sh, #3159) and attach it to the release
+#                   (stable/beta: tag release, nightly: 'nightly'); aborts if the key is missing.
 #   --ios           also bump iOS build number, archive for iOS, and upload to TestFlight
 #                   With --ios, MARKETING_VERSION in project.pbxproj is NEVER rewritten (only
 #                   CURRENT_PROJECT_VERSION + 1) and the iOS archive is pinned to it, so no new
@@ -57,6 +60,7 @@ CRITICAL=0
 CRITICAL_BELOW=""
 NIGHTLY=0
 BUILD_IOS=0
+BUILD_ANDROID=0
 # iOS/TestFlight marketing version: pinned, only an explicit IOS_MARKETING_VERSION changes it.
 IOS_MARKETING_VERSION="${IOS_MARKETING_VERSION:-0.9.0}"
 ROTATE_TO=""
@@ -84,6 +88,9 @@ while [ $# -gt 0 ]; do
     --ios)
       BUILD_IOS=1
       shift ;;
+    --android)
+      BUILD_ANDROID=1
+      shift ;;
     --no-sync)
       NO_SYNC=1
       shift ;;
@@ -101,7 +108,7 @@ while [ $# -gt 0 ]; do
     -h|--help)
       sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
       exit 0 ;;
-    *) echo "usage: $0 [--upload <TAG> [--critical | --critical-below X.Y.Z] [--rotate-key <account> | --lost-key <account>] | --nightly] [--ios] [--no-sync] [--no-shots] (see --help)" >&2; exit 2 ;;
+    *) echo "usage: $0 [--upload <TAG> [--critical | --critical-below X.Y.Z] [--rotate-key <account> | --lost-key <account>] | --nightly] [--ios] [--android] [--no-sync] [--no-shots] (see --help)" >&2; exit 2 ;;
   esac
 done
 
@@ -416,6 +423,16 @@ fi
 echo "==> Build (xcframework + swift release + bundle) via package-macos-app.sh"
 ./package-macos-app.sh
 
+# Android alpha APK with the stable local key (#3159); fails before notarization, not after.
+if [ "$BUILD_ANDROID" -eq 1 ]; then
+  echo "==> Android alpha APK (stable signing key)"
+  GiroCrabAndroid/scripts/signing.sh build
+fi
+attach_android() { # <release tag>
+  [ "$BUILD_ANDROID" -eq 1 ] || return 0
+  gh release upload "$1" dist/GiroCrab-Android-alpha.apk --clobber
+}
+
 rm -rf build; mkdir -p build
 cp -R dist/GiroCrab.app build/GiroCrab.app
 APP="build/GiroCrab.app"; ZIP="build/GiroCrab-macOS.zip"
@@ -614,6 +631,7 @@ ${MAC_NOTES}"
       --title "GiroCrab $UPLOAD_TAG" \
       --notes "$NOTES" ${RELEASE_FLAGS[@]+"${RELEASE_FLAGS[@]}"}
   fi
+  attach_android "$UPLOAD_TAG"
   # Stable: the feed lives on the (draft) release itself and goes live when the maintainer publishes it.
   if [ "$HAVE_FEED" -eq 1 ] && [ "$CHANNEL" = "stable" ]; then
     gh release upload "$UPLOAD_TAG" dist/appcast.xml --clobber
@@ -671,6 +689,7 @@ elif [ "$NIGHTLY" -eq 1 ]; then
     gh release create nightly "$ARTIFACT" \
       --prerelease --latest=false --title "$TITLE" --notes "$NOTES"
   fi
+  attach_android nightly
   # The rolling disk image was just replaced; until the feed below is uploaded, the
   # old nightly item's signature no longer matches and clients reject the
   # download (fails safe).

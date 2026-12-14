@@ -53,7 +53,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Alpha APKs: a stable key from the maintainer's Mac (scripts/signing.sh, #3159). Without the
+    // variables (CI, other developers) the debug build keeps Android's per-machine debug key.
+    val releaseKeystore = System.getenv("GIROCRAB_ANDROID_KEYSTORE")
+    if (releaseKeystore != null) {
+        signingConfigs.create("girocrabAlpha") {
+            storeFile = file(releaseKeystore)
+            storePassword = System.getenv("GIROCRAB_ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = "girocrab"
+            keyPassword = System.getenv("GIROCRAB_ANDROID_KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
+        debug {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("girocrabAlpha")
+        }
         release {
             isMinifyEnabled = true
             // UniFFI uses JNA reflection: keep generated bindings and JNA.
