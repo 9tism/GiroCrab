@@ -189,6 +189,13 @@ generate_release_notes() {
       printf '\n#### 🐛 Fehlerbehebungen\n%s\n' "$fixes"
     fi
     echo -e "\n---\n**macOS (Apple Silicon):** Signiert mit Developer ID & von Apple notarisiert (\`GiroCrab-macOS-arm64.dmg\`)."
+    if [ "${BUILD_ANDROID:-0}" -eq 1 ]; then
+      # The CI draft body (with this notice) is replaced by these notes, so repeat it here; the
+      # fingerprint comes from the real key, not from a copy.
+      local fp
+      fp="$(GiroCrabAndroid/scripts/signing.sh info | grep -o 'SHA256: .*' | cut -d' ' -f2)"
+      printf '\n> **Android-Signatur:** Die APK ist mit einem festen Schlüssel signiert (SHA-256 `%s`). War eine ältere Alpha-Version mit wechselndem Debug-Schlüssel installiert, einmalig deinstallieren (vorher Daten exportieren); spätere Updates installieren sich darüber.\n' "$fp"
+    fi
   }
 }
 

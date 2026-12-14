@@ -57,11 +57,15 @@ android {
     // variables (CI, other developers) the debug build keeps Android's per-machine debug key.
     val releaseKeystore = System.getenv("GIROCRAB_ANDROID_KEYSTORE")
     if (releaseKeystore != null) {
+        val keystorePassword = System.getenv("GIROCRAB_ANDROID_KEYSTORE_PASSWORD")
+        if (keystorePassword.isNullOrEmpty()) {
+            error("GIROCRAB_ANDROID_KEYSTORE is set but GIROCRAB_ANDROID_KEYSTORE_PASSWORD is empty (use scripts/signing.sh build)")
+        }
         signingConfigs.create("girocrabAlpha") {
             storeFile = file(releaseKeystore)
-            storePassword = System.getenv("GIROCRAB_ANDROID_KEYSTORE_PASSWORD")
+            storePassword = keystorePassword
             keyAlias = "girocrab"
-            keyPassword = System.getenv("GIROCRAB_ANDROID_KEYSTORE_PASSWORD")
+            keyPassword = keystorePassword
         }
     }
 
