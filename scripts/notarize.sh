@@ -36,7 +36,7 @@
 # signature or nothing published aborts the release. Skipped while the policy
 # key is a placeholder.
 #   --android       build the Android alpha APK signed with the stable local key
-#                   (GiroCrabAndroid/scripts/signing.sh, #3159) and attach it to the release
+#                   (GiroCrabAndroid/scripts/signing.sh, #3159) and attach it plus SHA256SUMS-android.txt to the release
 #                   (stable/beta: tag release, nightly: 'nightly'); aborts if the key is missing.
 #   --ios           also bump iOS build number, archive for iOS, and upload to TestFlight
 #                   With --ios, MARKETING_VERSION in project.pbxproj is NEVER rewritten (only
@@ -433,7 +433,7 @@ echo "==> Build (xcframework + swift release + bundle) via package-macos-app.sh"
 # Android alpha APK with the stable local key (#3159); fails before notarization, not after.
 if [ "$BUILD_ANDROID" -eq 1 ]; then
   echo "==> Android alpha APK (stable signing key)"
-  GiroCrabAndroid/scripts/signing.sh build
+  GiroCrabAndroid/scripts/signing.sh build ${UPLOAD_TAG:+"$UPLOAD_TAG"}
 fi
 attach_android() { # <release tag>
   if [ "$BUILD_ANDROID" -ne 1 ]; then
@@ -441,7 +441,8 @@ attach_android() { # <release tag>
     echo "         Add --android, or attach it later: GiroCrabAndroid/scripts/signing.sh build && gh release upload $1 dist/GiroCrab-Android-alpha.apk --clobber" >&2
     return 0
   fi
-  gh release upload "$1" dist/GiroCrab-Android-alpha.apk --clobber
+  (cd dist && shasum -a 256 GiroCrab-Android-alpha.apk > SHA256SUMS-android.txt)
+  gh release upload "$1" dist/GiroCrab-Android-alpha.apk dist/SHA256SUMS-android.txt --clobber
 }
 
 rm -rf build; mkdir -p build

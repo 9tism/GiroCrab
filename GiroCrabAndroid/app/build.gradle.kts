@@ -47,8 +47,10 @@ android {
         applicationId = "de.girocrab.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // scripts/signing.sh build sets both from the release tag (an update needs a higher versionCode);
+        // without the variables (CI, other developers) the old placeholders stay.
+        versionCode = System.getenv("GIROCRAB_ANDROID_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionName = System.getenv("GIROCRAB_ANDROID_VERSION_NAME") ?: "0.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

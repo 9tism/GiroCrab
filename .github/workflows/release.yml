@@ -115,6 +115,7 @@ jobs:
           gh release upload "$TARGET_TAG" dist/girocrab-windows-x86_64.zip dist/girocrab-windows-x86_64-setup.exe dist/SHA256SUMS.txt --clobber --repo "$REPO"
 
   android-package:
+    name: android-smoke (ABI check, no release APK)
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
