@@ -5,7 +5,7 @@ import QtQuick.Layouts
 // DepotDetailView.swift (#564): a securities depot as a view of its own – value, four depot
 // figures, composition, positions or activities. No cash flow, budgets, booking scopes or booking
 // filters; the search (DepotState.query) and the sort are the view's own. The tab (Strg+1 / Strg+2)
-// is DepotState.depotTab, switched in the toolbar (Strg+3: the savings plans, #3019).
+// is DepotState.depotTab, switched in the toolbar (Strg+4: the savings plans, #3019).
 AssetAccountFrame {
     id: dv
     property var account: null
@@ -96,6 +96,7 @@ AssetAccountFrame {
 
     readonly property var value: DepotMetrics.resolveValue(account ? account.balance_cents : 0, holdings)
     readonly property var periodRange: DepotState.depotPeriodRange
+    readonly property bool distributionsTab: DepotState.depotTab === "distributions"
 
     // MARK: savings plans (#3019): the plans of the period's months (DepotPlans.window), loaded on their tab
     readonly property bool plansTab: DepotState.depotTab === "plans"
@@ -138,6 +139,8 @@ AssetAccountFrame {
         valueCents: dv.value.cents
         valueLabel: dv.value.source === "positionSum" ? qsTr("Summe der Positionen") : qsTr("Depotwert")
         periodForDepot: true
+        // the distributions tab has its own period and figures: name, bank and value only
+        plain: dv.distributionsTab
         valueHelp: qsTr("Depotwert laut Bank. Das Guthaben des Verrechnungskontos ist nicht enthalten.")
         valueNote: dv.value.differenceCents !== null
                    ? qsTr("Positionen: %1 (%2 Differenz)").arg(Fmt.money(dv.value.positionSumCents, dv.currency)).arg(DepotMetrics.signedMoney(dv.value.differenceCents, dv.currency)) : ""
@@ -154,15 +157,16 @@ AssetAccountFrame {
                    font.pixelSize: Theme.caption; color: Theme.secondary; elide: Text.ElideRight },
             // "Bewertung vom 14.11.2026 · Abruf vor 2 Stunden"; each part only when the data has it
             Text {
+                visible: !dv.distributionsTab
                 readonly property var parts: [dv.account && dv.account.balance_date ? qsTr("Bewertung vom %1").arg(Fmt.medium(dv.account.balance_date)) : null,
                                               dv.syncStamp > 0 ? qsTr("Abruf %1").arg(Fmt.relative(dv.syncStamp)) : null].filter(x => x)
                 text: parts.length ? parts.join(" · ") : qsTr("Noch kein Abruf")
                 font.pixelSize: Theme.caption; color: Theme.secondary; wrapMode: Text.WordWrap; maximumLineCount: 2
                 Layout.fillWidth: true
             },
-            Text { visible: dv.loaded && !dv.plansTab; text: qsTr("%1 Positionen").arg(dv.assets.length); font.pixelSize: Theme.caption; color: Theme.secondary },
+            Text { visible: dv.loaded && !dv.distributionsTab && !dv.plansTab; text: qsTr("%1 Positionen").arg(dv.assets.length); font.pixelSize: Theme.caption; color: Theme.secondary },
             // coverageButton (#2725)
-            IconButton { visible: !!dv.account && !dv.plansTab; symbol: "calendar.badge.checkmark"; symbolSize: 13
+            IconButton { visible: !!dv.account && !dv.distributionsTab && !dv.plansTab; symbol: "calendar.badge.checkmark"; symbolSize: 13
                          text: qsTr("Datenlage …"); font.pixelSize: Theme.caption
                          ToolTip.text: qsTr("Zeigt, für welche Tage der Wertverlauf Werte hat und wo Lücken sind"); ToolTip.visible: hovered; ToolTip.delay: 600
                          onClicked: AppModel.coverageAccountIds = [dv.account.id] }
@@ -203,10 +207,11 @@ AssetAccountFrame {
 
     // MARK: four figures (the plans tab has its figures in the header line)
     DepotMetricGrid {
-        visible: dv.loaded && !dv.plansTab
+        visible: dv.loaded && DepotState.depotTab !== "distributions" && !dv.plansTab
         Layout.fillWidth: true
         wide: dv.wide
-        tiles: dv.loaded ? DepotMetrics.securitiesTiles(dv.assets, dv.transactions, dv.currency, DepotState.depotPeriodTitle, dv.periodRange[0], dv.periodRange[1]) : []
+        tiles: dv.loaded ? DepotMetrics.securitiesTiles(dv.assets, dv.transactions, dv.currency, DepotState.depotPeriodTitle, dv.periodRange[0], dv.periodRange[1],
+                                                             () => DepotState.depotTab = "distributions") : []
     }
 
     // MARK: composition
@@ -307,6 +312,18 @@ AssetAccountFrame {
         onDismissed: dv.historyRequest = null
     }
     PurchasePriceSheet { id: purchaseSheet; onSaved: dv.reload() }
+
+    // distributions (#3070): the same view as under Vermögen, for this depot only
+    DistributionsView {
+        visible: DepotState.depotTab === "distributions"
+        active: visible
+        Layout.fillWidth: true
+        depots: dv.account ? [{ id: dv.account.id, name: dv.account.name, currency: dv.currency }] : []
+        assets: dv.loaded ? dv.assets : []
+        transactions: dv.loaded ? dv.transactions : []
+        query: DepotState.query
+        wide: dv.wide
+    }
 
     // activities
     DepotActivitiesView {
