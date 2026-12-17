@@ -2716,6 +2716,9 @@ fn english(de: &str) -> Option<&'static str> {
         "Überweisung" => "Transfer",
         "Buchung" => "Transaction",
         "Ordner nicht gefunden: {0}" => "Folder not found: {0}",
+        "Nicht alle Dokumente konnten in den Ordner gesichert werden ({0} von {1}): {2}" => {
+            "Not all documents could be copied to the folder ({0} of {1}): {2}"
+        }
         "Ohne Konto" => "No account",
         "Bitte mindestens ein Datum angeben (z. B. 15.03.)." => {
             "Please enter at least one date (e.g. 15.03.)."
