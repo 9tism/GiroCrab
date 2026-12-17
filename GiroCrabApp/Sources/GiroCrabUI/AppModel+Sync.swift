@@ -305,6 +305,33 @@ extension AppModel {
         }
     }
 
+    /// Setting key per login: "Alle Konten abrufen" leaves out this login although its
+    /// interval fetches it in the background ("1" = left out).
+    static func syncAllExcludedKey(_ connectionID: Int64) -> String { "sync.all_excluded.\(connectionID)" }
+
+    /// A login without a sign-in window whose part in "Alle Konten abrufen" can be switched
+    /// off apart from its interval (a slow wallet that only the background should fetch).
+    func offersSyncAllExclusion(_ connection: BankConnection) -> Bool {
+        supportsSyncSchedule(connection) && !offersSyncAllPortal(connection)
+    }
+
+    /// On by default, so logins keep joining "Alle Konten abrufen" until switched off.
+    func syncAllIncludes(_ id: Int64) -> Bool {
+        revealSetting(Self.syncAllExcludedKey(id)) != "1"
+    }
+
+    @discardableResult
+    func setSyncAllIncludes(_ id: Int64, _ on: Bool) -> Bool {
+        guard let vault, connections.contains(where: { $0.id == id && offersSyncAllExclusion($0) }) else { return false }
+        do {
+            try vault.setSetting(key: Self.syncAllExcludedKey(id), value: on ? "" : "1")
+            return true
+        } catch {
+            errorMessage = describe(error)
+            return false
+        }
+    }
+
     /// The logins of "Alle Konten abrufen": ordinary syncs first, then the interactive
     /// logins explicitly opted in. FNZ is started through requestSyncChecked just like a
     /// manual update, so its direct PIN flow remains the primary path.
@@ -312,7 +339,7 @@ extension AppModel {
         let live = connections.filter { !$0.allAccountsArchived }
         let unattended = live.filter {
             supportsSyncSchedule($0) && syncSchedule($0.id) != AutoSync.never
-                && !($0.connector == .fnz && offersSyncAllPortal($0))
+                && !($0.connector == .fnz && offersSyncAllPortal($0)) && syncAllIncludes($0.id)
         }
         return unattended + live.filter { offersSyncAllPortal($0) && syncAllIncludesPortal($0.id) }
     }
