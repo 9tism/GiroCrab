@@ -233,7 +233,7 @@ fun AddBankDialog(
     val canNext = when (step) {
         0 -> bank != null
         1 -> bank != null && access in bank.ways
-        // Die PIN wird hier nur gesammelt, nicht gespeichert; der erste Abruf fragt sie erneut
+        // Die PIN ist freiwillig: der erste Abruf nimmt sie mit, gespeichert wird sie nicht
         // (Stufe 3, Schritt 2). Verbindlich ist der Anmeldename.
         else -> userId.isNotBlank() && (!needsProductId || productId.isNotBlank())
     }
@@ -264,6 +264,9 @@ fun AddBankDialog(
                                         bankAspsp = ""
                                         bankCountry = ""
                                         access = b.ways.first()
+                                        // Andere Bank, andere PIN: die zuvor getippte bleibt nicht
+                                        // für den ersten Abruf der neuen Bank stehen (#3324 Review).
+                                        pin = ""
                                         // Auch hier: ein Klick reicht — die populären Banken
                                         // landen direkt bei den Anmeldedaten.
                                         step = 2
@@ -305,6 +308,9 @@ fun AddBankDialog(
                                         bankAspsp = hit.aspsp
                                         bankCountry = hit.country
                                         access = if (hit.mode == BankAccessMode.PSD2) BankAccess.Psd2 else BankAccess.FinTS
+                                        // Andere Bank, andere PIN: die zuvor getippte bleibt nicht
+                                        // für den ersten Abruf der neuen Bank stehen (#3324 Review).
+                                        pin = ""
                                         // Ein Treffer Klick genügt: der Weg steht fest, also direkt
                                         // zu den Anmeldedaten. Der Zwischenschritt bleibt über
                                         // „Zurück" erreichbar.
@@ -336,7 +342,7 @@ fun AddBankDialog(
                             pin, { pin = it }, label = { Text("PIN (wird nicht gespeichert)") }, singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = { Text("GiroCrab speichert keine Bank-PIN; der erste Abruf fragt sie erneut.") },
+                            supportingText = { Text("Wird nicht gespeichert — der erste Abruf nutzt sie einmal.") },
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (needsProductId) {
