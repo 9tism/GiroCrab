@@ -3958,6 +3958,7 @@ mod scalable_activities;
 mod scalable_day_change;
 mod standing_order;
 mod statements_auto;
+mod sync_session_retry;
 mod transfer_cancel;
 mod uberspace_pages;
 
