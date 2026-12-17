@@ -32,10 +32,10 @@ Der Scrollbalken behält oben und unten einen kleinen Abstand, damit seine Enden
 
 | Element | Inhalt |
 | --- | --- |
-| Band | `Theme.dayBand`, oben und unten eine Trennlinie |
+| Band | Hellblau wie die Filterzeile (`Theme.accent` mit 10 % Deckkraft), oben und unten eine Trennlinie |
 | Links | „Heute, …“ / „Gestern, …“ / Wochentag und Datum, halbfett in `Theme.secondary` |
 | Rechts | „Saldo …“: Kontostand am Ende des Tages (nur mit Ansicht › Saldo anzeigen und einer Kontoauswahl, #577) |
-| Markierter Tag | Der Tag, auf den der Marker im Saldo-Diagramm zeigt: Akzentfarbe statt Grau (#593) |
+| Markierter Tag | Der Tag, auf den der Marker im Saldo-Diagramm zeigt: Punkt und Akzentfarbe statt Grau (#593) |
 
 ## Buchungszeile (`BookingRow`)
 
@@ -61,7 +61,7 @@ In Kompakt scrollen ↑ und ↓ nur so weit, bis die Auswahl sichtbar ist. Ist d
 
 | Fall | Hintergrund |
 | --- | --- |
-| Gerade Zeile | `Theme.row` (fast weiß / dunkles Blau) |
+| Gerade Zeile | `Theme.row` (weiß / dunkles Blau) |
 | Ungerade Zeile | `Theme.rowAlternate` (hellgrau / etwas helleres Blau); gezählt wird über die ganze Liste |
 | Vorgemerkt (noch nicht gebucht) | Schrägstreifen (`PendingHatch`, `Theme.pendingStripe`) über der Zeilenfarbe, in allen drei Dichten mit 35 % Deckkraft. Uhr, gestricheltes Signet und Betragsrahmen bleiben sichtbar. |
 | Ausgewählt | `Theme.selection` darüber |
