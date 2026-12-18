@@ -1496,6 +1496,7 @@ impl MerchantRules {
     }
 
     fn resolve_uncached(&self, counterparty: &str, purpose: &str) -> MerchantInfo {
+        let counterparty = without_card_issuer(counterparty);
         if !self.settings.enabled {
             return unknown_merchant(counterparty, purpose, false);
         }
@@ -2032,6 +2033,27 @@ pub fn payment_method(
     crate::i18n::tr(m).to_string()
 }
 
+/// Issuing bank that DKB card payments (2022-2024) append to the shop, as in
+/// "AVIA Tankautomat/Hanau//DE / Deutsche Kreditbank AG".
+const CARD_ISSUER_SUFFIX: &str = " / deutsche kreditbank ag";
+
+/// `counterparty` without [`CARD_ISSUER_SUFFIX`]: the shop before it is the merchant,
+/// not the bank. A counterparty that is only the bank stays as it is.
+fn without_card_issuer(counterparty: &str) -> &str {
+    let trimmed = counterparty.trim_end();
+    let len = CARD_ISSUER_SUFFIX.len();
+    match trimmed.len().checked_sub(len) {
+        Some(cut)
+            if trimmed.is_char_boundary(cut)
+                && !trimmed[..cut].trim().is_empty()
+                && trimmed[cut..].eq_ignore_ascii_case(CARD_ISSUER_SUFFIX) =>
+        {
+            &trimmed[..cut]
+        }
+        _ => counterparty,
+    }
+}
+
 /// `s` with the part before the `@` of e-mail addresses removed: a mailbox name
 /// says nothing about the merchant ("paypal@shop.de" is the shop, not PayPal),
 /// the domain does.
@@ -2140,6 +2162,37 @@ mod tests {
             );
             assert_ne!(f, FlowKind::Investment, "{name}");
         }
+    }
+
+    #[test]
+    fn card_issuer_suffix_is_not_the_merchant() {
+        // DKB card payments 2022-2024 append the issuing bank to the shop:
+        // "<shop>/<town>//DE / Deutsche Kreditbank AG". The shop is the merchant.
+        let rewe = MerchantResolver::resolve(
+            "REWE Markt GmbH/Hanau//DE / Deutsche Kreditbank AG",
+            "2023-05-19T18:53 Debitk.7 2099-12 Zahl.System VISA Debit",
+        );
+        assert_eq!(rewe.key, "rewe");
+        let shop = MerchantResolver::resolve(
+            "AVIA Tankautomat/Hanau//DE / Deutsche Kreditbank AG",
+            "Zahl.System VISA Debit",
+        );
+        assert_ne!(shop.key, "dkb");
+        assert!(!shop.name.contains("Kreditbank"), "{}", shop.name);
+        // the bank itself stays the bank
+        assert_eq!(
+            MerchantResolver::resolve("Deutsche Kreditbank Berlin", "").key,
+            "dkb"
+        );
+        assert_eq!(
+            MerchantResolver::resolve("DEUTSCHE KREDITBANK AG", "Cashback").key,
+            "dkb"
+        );
+        // nothing but blanks before the suffix: the bank, not an empty counterparty
+        assert_eq!(
+            MerchantResolver::resolve("   / Deutsche Kreditbank AG", "").key,
+            "dkb"
+        );
     }
 
     #[test]
