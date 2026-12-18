@@ -13,7 +13,8 @@
 //! (later bookings are added); a computed one (`balance_derived`) counts
 //! pending bookings, only the account currency and, with an opening balance
 //! (#212), only bookings from its date on. Before that date the balance is
-//! unknown: those days get none.
+//! unknown: those days get none. A card balance calculated by the connector
+//! has a date like a bank balance, but includes active holds (#3420).
 
 use std::collections::HashMap;
 
@@ -30,6 +31,12 @@ use crate::vault::accounts::IN_TOTAL_SQL;
 pub(crate) const COUNTED_FROM: &str = "FROM transactions t JOIN accounts a ON a.id = t.account_id
      LEFT JOIN opening_balances o ON o.account_id = a.id AND o.opening_cents IS NOT NULL";
 
+/// Moving a dated balance forward and walking it back must count the same
+/// rows. Only the calculated card amount already includes pending holds.
+fn counts_for_synced_balance_sql() -> String {
+    format!("(NOT ({PENDING_SQL}) OR (a.kind = 'credit_card' AND a.card_balance_derived = 1))")
+}
+
 /// SQL condition over `COUNTED_FROM`: booking `t` moves the balance of its account.
 /// Only bookings in the account's own currency (or empty currency) ever move its balance (#2335).
 pub(crate) fn counts_sql() -> String {
@@ -37,11 +44,12 @@ pub(crate) fn counts_sql() -> String {
         "((t.currency = '' OR upper(t.currency) = upper(a.currency))
           AND CASE WHEN {DERIVED_SQL}
                    THEN (o.opening_date IS NULL OR o.opening_date = '' OR t.booking_date >= o.opening_date)
-                   ELSE NOT ({PENDING_SQL}) END)"
+                   ELSE {} END)",
+        counts_for_synced_balance_sql()
     )
 }
 
-/// Sum of the booked (not pending) bookings after a bank balance's date: what
+/// Sum of the counted bookings after a synced balance's date: what
 /// moves that balance to the newest booking the list shows. 0 without a full date.
 pub(crate) fn booked_after(
     db: &Connection,
@@ -53,6 +61,8 @@ pub(crate) fn booked_after(
 
 /// As [`booked_after`], up to `until` (inclusive): what moves a bank balance to that day. The
 /// histories end today, so a booking the bank dates later must not be part of today's value.
+/// Older rows can include a time. Compare against the next day's start so the whole
+/// balance day is already covered and the whole last day is included.
 pub(crate) fn booked_between(
     db: &Connection,
     account_id: i64,
@@ -67,9 +77,11 @@ pub(crate) fn booked_between(
         &format!(
             "SELECT COALESCE(SUM(t.amount_cents), 0)
                FROM transactions t JOIN accounts a ON a.id = t.account_id
-              WHERE t.account_id = ?1 AND t.booking_date > ?2 AND (?3 IS NULL OR t.booking_date <= ?3)
-                AND t.deleted_ms IS NULL AND NOT ({PENDING_SQL})
-                AND (t.currency = '' OR upper(t.currency) = upper(a.currency))"
+              WHERE t.account_id = ?1 AND t.booking_date >= date(?2, '+1 day')
+                AND (?3 IS NULL OR t.booking_date < date(?3, '+1 day'))
+                AND t.deleted_ms IS NULL AND {}
+                AND (t.currency = '' OR upper(t.currency) = upper(a.currency))",
+            counts_for_synced_balance_sql()
         ),
         params![account_id, date, until],
         |r| r.get(0),
@@ -93,10 +105,11 @@ pub(crate) fn booked_per_day(
         .collect::<Vec<_>>()
         .join(",");
     let mut stmt = db.prepare(&format!(
-        "SELECT t.booking_date, SUM(t.amount_cents) {COUNTED_FROM}
-          WHERE t.account_id IN ({list}) AND t.booking_date > ?1 AND (?2 IS NULL OR t.booking_date <= ?2)
+        "SELECT substr(t.booking_date, 1, 10), SUM(t.amount_cents) {COUNTED_FROM}
+          WHERE t.account_id IN ({list}) AND t.booking_date >= date(?1, '+1 day')
+            AND (?2 IS NULL OR t.booking_date < date(?2, '+1 day'))
             AND t.deleted_ms IS NULL AND {}
-          GROUP BY t.booking_date",
+          GROUP BY substr(t.booking_date, 1, 10)",
         counts_sql()
     ))?;
     let args: Vec<rusqlite::types::Value> =
@@ -127,7 +140,8 @@ pub(crate) fn sum_counted_per_account(
         .join(",");
     let mut stmt = db.prepare(&format!(
         "SELECT t.account_id, COALESCE(SUM(t.amount_cents), 0) {COUNTED_FROM}
-          WHERE t.account_id IN ({list}) AND t.booking_date > ?1 AND (?2 IS NULL OR t.booking_date <= ?2)
+          WHERE t.account_id IN ({list}) AND t.booking_date >= date(?1, '+1 day')
+            AND (?2 IS NULL OR t.booking_date < date(?2, '+1 day'))
             AND t.deleted_ms IS NULL AND {}
           GROUP BY t.account_id",
         counts_sql()
