@@ -2622,7 +2622,12 @@ QtObject {
         run(() => core("delete_bank_connection", { connection_id: id })); reloadAll()
     }
     /// comdirect: switch the login between FinTS and comdirect's own API (keeps accounts, categories, notes).
-    function switchComdirectAccess(id) { run(() => core("switch_comdirect_access", { connection_id: id })); reloadAll() }
+    function switchComdirectAccess(id) {
+        // a fetch still running the old way could clear the full fetch the switch asks for (#3252)
+        if (syncingConnectionID !== null) { errorMessage = qsTr("Während eines Abrufs lässt sich der Abrufweg nicht umstellen."); return false }
+        run(() => core("switch_comdirect_access", { connection_id: id })); reloadAll()
+        return true
+    }
     function updateConnection(id, name, login) { run(() => core("update_bank_connection", { connection_id: id, display_name: name, login_name: login })); reloadAccounts() }
     /// False when the vault did not take it (`errorMessage` says why).
     function setConnectionPin(id, pin) { return run(() => { core("set_connection_pin", { connection_id: id, pin: pin }); return true }) === true }
