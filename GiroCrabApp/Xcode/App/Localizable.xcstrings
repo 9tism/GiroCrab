@@ -19950,6 +19950,17 @@
         }
       }
     },
+    "Gegenkonto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Counterparty account"
+          }
+        }
+      }
+    },
     "Gegenkonto „%@“ gehört zu Ihren eigenen Konten." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -43012,6 +43023,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Payments already ordered at the bank but not booked yet."
+          }
+        }
+      }
+    },
+    "Zahlungsart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Payment method"
           }
         }
       }
