@@ -4796,6 +4796,17 @@
         }
       }
     },
+    "Aktualisiert %@ bis %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updated %1$@ to %2$@"
+          }
+        }
+      }
+    },
     "Aktuell" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -38693,6 +38704,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partially locked"
+          }
+        }
+      }
+    },
+    "Teilweise noch nie aktualisiert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some connections never updated"
           }
         }
       }
