@@ -130,7 +130,7 @@ extension StreamHeaderCard {
         } else if analysisShowsChart {
             VStack(alignment: .leading, spacing: 4) {
                 headerChart
-                HeaderChartControls { chartUnitMenu }
+                HeaderChartControls(styles: DepotGroupChart.chartStyles(model)) { chartUnitMenu }
             }
             .chartArea()
             .accessibilityIdentifier("bookings.diagram")

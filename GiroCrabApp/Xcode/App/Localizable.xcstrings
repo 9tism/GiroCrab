@@ -24557,6 +24557,17 @@
         }
       }
     },
+    "Kein gemeinsamer Verlauf: nur Depots in Euro werden zusammengerechnet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No combined history: only brokerage accounts in euros are added up"
+          }
+        }
+      }
+    },
     "Kein gültiges Datum: %@" : {
       "extractionState" : "manual",
       "localizations" : {
