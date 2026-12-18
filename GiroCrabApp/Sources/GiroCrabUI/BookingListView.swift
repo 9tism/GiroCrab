@@ -585,7 +585,9 @@ struct DayHeader: View {
             }
             .padding(.horizontal, ViewLayout.streamRowInset)
             .padding(.vertical, density == .compact ? 3 : 6)
-            .background(marked ? AnyShapeStyle(Theme.accent.opacity(0.12)) : AnyShapeStyle(Theme.dayBand))
+            // the light blue of the filter row above the list (`BalanceHeaderView.filterRow`); the day the
+            // balance chart points to stands out by its dot and accent text (a stronger fill loses contrast)
+            .background(Theme.accent.opacity(0.1))
             Divider()
         }
         .modifier(DayCardSegment())

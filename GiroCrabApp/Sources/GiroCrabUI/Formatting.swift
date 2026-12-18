@@ -148,14 +148,14 @@ enum Theme {
         // Golden Gate workbench (#1866): one calm light mode for both styles, graphite or slate in dark mode
         case .neutral:
             palette = SurfacePalette(row: ThemeShade(light: "#FFFFFF", dark: "#1E2024"),
-                           rowAlternate: ThemeShade(light: "#FAFBFC", dark: "#22252A"),
+                           rowAlternate: ThemeShade(light: "#F7F8FA", dark: "#22252A"),
                            dayBand: ThemeShade(light: "#F1F4F8", dark: "#282C33"),
                            sidebar: ThemeShade(light: "#F2F3F6", dark: "#18191C"),
                            inspectorBackground: ThemeShade(light: "#FBFCFD", dark: "#202226"),
                            rowSelection: ThemeShade(light: "#0058D0", dark: "#0A58CA"))
         case .tinted:
             palette = SurfacePalette(row: ThemeShade(light: "#FFFFFF", dark: "#18202D"),
-                           rowAlternate: ThemeShade(light: "#FAFBFC", dark: "#1C2534"),
+                           rowAlternate: ThemeShade(light: "#F7F8FA", dark: "#1C2534"),
                            dayBand: ThemeShade(light: "#F1F4F8", dark: "#222D3E"),
                            sidebar: ThemeShade(light: "#F2F3F6", dark: "#131923"),
                            inspectorBackground: ThemeShade(light: "#FBFCFD", dark: "#192230"),
